@@ -18,6 +18,7 @@ ENTER_SIDE, ENTER_ANGLE, ENTER_COUNT = .015, radians(.5), 5
 ABORT_SIDE, ABORT_ANGLE = .030, radians(1.5)
 STOP_WITHIN, DONE_WITHIN = .010, .020
 PAUSE_AFTER, LOST_AFTER = .6, 3.0      # seconds without seeing the car
+MAX_HEADING = .30       # rad; well below MAX_ANGLE in tire_fit.py, or the car is lost while turned
 MAX_RETRIES = 3
 MOVED_BY_HAND = .10
 
@@ -128,7 +129,7 @@ class Aligner:
             return 0., 0.
         # Straighten up over the last stretch so that the robot arrives parallel to the car
         reach = .45 if left > .5 else .7
-        turn, wanted = self.follow_line(v, 1, reach, min(.40, .08 + left), .35)
+        turn, wanted = self.follow_line(v, 1, reach, min(MAX_HEADING, .08 + left), .35)
         speed = min(SPEED, max(.04, .6 * left))
         if abs(wanted - v.angle) > .20:
             speed = 0.                                     # turn on the spot first
