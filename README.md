@@ -101,6 +101,37 @@ BADLOAD와 SLIP에서는 주변을 확인하고 K로 내린다. K는 정지 상�
 
 센서 모드의 조종 창에는 차량 이름 대신 SENSOR가 나온다. Offset은 라이다로 잰 차 중심이며, 운반 중에는 인양 직후부터 하중 중심이 움직인 거리다. 값이 없으면 -로 나온다.
 
+### 주차장 지도 그리기
+
+벽과 기둥만 있는 지도 `maps/car_park.png`와 `maps/car_park.yaml`을 저장소에 넣어 두었다. 좌표는 `data/bays.csv`와 같다. 벽이나 기둥이 바뀌었을 때만 다시 그린다. 이 지도로 로봇 위치를 찾는 기능은 아직 없다.
+
+자동으로 그릴 때는 화면 없이 통로 595 m를 돌며, 실제 벽·기둥 위치와 비교해 통과한 지도만 저장한다. 20분쯤 걸린다.
+
+```bash
+python3 tests/verify_map.py save
+```
+
+직접 운전해 그릴 때는 아래 명령으로 실행하고 방향키로 모든 통로를 천천히 돈다. RViz에 그려지는 지도는 미리보기라서 조금 휘어 보일 수 있다. 바깥 통로를 먼저 한 바퀴 돌아 출발점으로 온 뒤 안쪽을 돌면 더 정확하다.
+
+```bash
+bash start.sh drive mapping
+```
+
+다 돌면 같은 컨테이너에서 저장한다. Gazebo를 닫은 뒤에 해도 되고 1분쯤 걸린다. 기존 지도를 덮어쓰므로 시험 삼아 그릴 때는 뒤에 `results/my_map`처럼 다른 이름을 붙인다.
+
+```bash
+python3 vision/save_map.py
+```
+
+| 순서 | 프로그램 | 하는 일 |
+|---|---|---|
+| 1 | `vision/scan_merger.py` | 앞뒤 라이다를 360° 스캔 `/scan`으로 합친다. 14 m까지만 쓴다 |
+| 2 | `slam_toolbox` (`vision/slam.yaml`) | 달리는 동안 로봇 위치와 미리보기 지도 `/map`을 계산한다 |
+| 3 | `vision/map_recorder.py` | 스캔과 위치를 `results/map_drive.npz`에 모은다. 지도 모드를 다시 시작하면 새로 쓴다 |
+| 4 | `vision/save_map.py`, `map_refiner.py` | 모든 스캔을 한꺼번에 다시 맞춰 지도를 그리고, 주차면 안의 타이어를 지운다 |
+
+주차된 차를 지우므로 차가 바뀌어도 지도를 계속 쓸 수 있다. 지도 그리기는 정해진 출발 위치에서 시작해야 한다. `python3 tests/map_cases.py`는 스캔 합치기, 다시 맞추기, 지도 정리를 Gazebo 없이 시험한다.
+
 ## 파일 위치
 
 | 경로 | 내용 |
@@ -109,9 +140,10 @@ BADLOAD와 SLIP에서는 주변을 확인하고 K로 내린다. K는 정지 상�
 | models/low_amr/ | AMR 물리 모델과 외형 |
 | config/ | Gazebo 화면 설정 |
 | data/ | 주차 칸과 차량 제원 CSV |
+| maps/ | 벽과 기둥만 남긴 주차장 지도 |
 | docker/ | 개발 환경 Dockerfile과 컨테이너 실행 |
 | scripts/ | 모델 생성, 실행 준비, 조종, 카메라 |
-| vision/ | 센서 정의, 앞차 위치 계산, ROS 브리지 설정, 실행 파일, RViz 화면 |
+| vision/ | 센서 정의, 앞차 위치 계산, 지도 그리기, ROS 브리지 설정, 실행 파일, RViz 화면 |
 | tests/ | 배치·인양·진입·물리·센서 시험 |
 | results/ | 시험 결과와 로그. previous/는 이전 결과 |
 | docs/ | [비전 개발 정리](docs/vision-progress.md), 화면 이미지와 과거 작업 기록. history/의 예전 경로는 참고용 |

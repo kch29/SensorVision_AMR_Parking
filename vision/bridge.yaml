@@ -3,9 +3,10 @@
 # scripts/drive.py publishes them all the time and holds the safety checks.
 - {gz_topic_name: /amr/front_lidar/scan, ros_topic_name: /front_lidar/scan, gz_type_name: gz.msgs.LaserScan, ros_type_name: sensor_msgs/msg/LaserScan, direction: GZ_TO_ROS}
 - {gz_topic_name: /amr/rear_lidar/scan, ros_topic_name: /rear_lidar/scan, gz_type_name: gz.msgs.LaserScan, ros_type_name: sensor_msgs/msg/LaserScan, direction: GZ_TO_ROS}
-- {gz_topic_name: /amr/camera/image, ros_topic_name: /camera/image, gz_type_name: gz.msgs.Image, ros_type_name: sensor_msgs/msg/Image, direction: GZ_TO_ROS}
-- {gz_topic_name: /amr/camera/depth_image, ros_topic_name: /camera/depth_image, gz_type_name: gz.msgs.Image, ros_type_name: sensor_msgs/msg/Image, direction: GZ_TO_ROS}
-- {gz_topic_name: /amr/camera/camera_info, ros_topic_name: /camera/camera_info, gz_type_name: gz.msgs.CameraInfo, ros_type_name: sensor_msgs/msg/CameraInfo, direction: GZ_TO_ROS}
+- {gz_topic_name: /amr/camera/image, ros_topic_name: /camera/image, gz_type_name: gz.msgs.Image, ros_type_name: sensor_msgs/msg/Image, direction: GZ_TO_ROS, lazy: true}
+- {gz_topic_name: /amr/camera/depth_image, ros_topic_name: /camera/depth_image, gz_type_name: gz.msgs.Image, ros_type_name: sensor_msgs/msg/Image, direction: GZ_TO_ROS, lazy: true}
+- {gz_topic_name: /amr/camera/camera_info, ros_topic_name: /camera/camera_info, gz_type_name: gz.msgs.CameraInfo, ros_type_name: sensor_msgs/msg/CameraInfo, direction: GZ_TO_ROS, lazy: true}
+# The camera rows are lazy: Gazebo renders pictures only while a ROS program or RViz uses them.
 # Wheel odometry: drifts like a real robot. It is not the simulator's true position.
 - {gz_topic_name: /amr/odom, ros_topic_name: /odom, gz_type_name: gz.msgs.Odometry, ros_type_name: nav_msgs/msg/Odometry, direction: GZ_TO_ROS}
 - {gz_topic_name: /amr/tf, ros_topic_name: /tf, gz_type_name: gz.msgs.Pose_V, ros_type_name: tf2_msgs/msg/TFMessage, direction: GZ_TO_ROS}
