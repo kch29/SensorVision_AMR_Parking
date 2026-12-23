@@ -18,6 +18,7 @@
 - {gz_topic_name: /amr/route/active, ros_topic_name: /route/active, gz_type_name: gz.msgs.Boolean, ros_type_name: std_msgs/msg/Bool, direction: GZ_TO_ROS}
 - {gz_topic_name: /amr/route/cmd_vel, ros_topic_name: /route/cmd_vel, gz_type_name: gz.msgs.Twist, ros_type_name: geometry_msgs/msg/Twist, direction: ROS_TO_GZ}
 - {gz_topic_name: /amr/route/state, ros_topic_name: /route/state, gz_type_name: gz.msgs.StringMsg, ros_type_name: std_msgs/msg/String, direction: ROS_TO_GZ}
+- {gz_topic_name: /amr/route/job, ros_topic_name: /route/job, gz_type_name: gz.msgs.StringMsg, ros_type_name: std_msgs/msg/String, direction: GZ_TO_ROS}
 # Lift: load and height sensors, the operator's request and the decision of lift_monitor.py.
 - {gz_topic_name: /amr/lift_load, ros_topic_name: /lift/load, gz_type_name: gz.msgs.Wrench, ros_type_name: geometry_msgs/msg/WrenchStamped, direction: GZ_TO_ROS}
 - {gz_topic_name: /amr/lift_joints, ros_topic_name: /lift/joints, gz_type_name: gz.msgs.Model, ros_type_name: sensor_msgs/msg/JointState, direction: GZ_TO_ROS}

@@ -1,6 +1,6 @@
 """Isolated Gazebo runs of driving to a bay. Needs: source /opt/ros/jazzy/setup.bash
 
-    python3 tests/verify_route.py [enter|far|obstacle|lost|stop|park|full|hidden|slip ...]
+    python3 tests/verify_route.py [enter|far|obstacle|lost|stop|park|full|hidden|slip|moves|halt|wrong ...]
 
 Runs each case in its own simulation, two at a time (each needs a few GB of memory). The bay is chosen
 with /clicked_point like a click in RViz, and the real scripts/drive.py drives after the key G.
@@ -14,14 +14,20 @@ park      into a bay with a pillar behind and cars on both sides, K, and away wi
 full      refuses a taken bay, then parks in another one, where a post appears while driving in
 hidden    a post beside a corner, out of sight of the LiDARs when the robot turns, and one in the way
 slip      the car is moved on the pads while driving; the robot has to stop, K lowers
+With two clicks and the key M, which does all steps:
+moves     the same car to three bays, one after the other
+halt      a key stops every step, M goes on; a silent window; no car in the chosen bay
+wrong     a car that cannot be lifted, a taken bay, then a car that slips
 True positions are only used for scoring and to place the post.
 """
 from concurrent.futures import ThreadPoolExecutor
 import csv,math,os,signal,subprocess,sys,tempfile,time
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
-CASES={'enter':'F1-C01','far':'F1-J24','obstacle':'F1-A15','lost':'F1-A25','stop':'F1-A15','park':'F1-G15','full':'F1-B03','hidden':'F1-C04','slip':'F1-A15'}
+CASES={'enter':'F1-C01','far':'F1-J24','obstacle':'F1-A15','lost':'F1-A25','stop':'F1-A15','park':'F1-G15','full':'F1-B03','hidden':'F1-C04','slip':'F1-A15',
+       'moves':'F1-A02','halt':'F1-A02','wrong':'F1-A03'}
 LOADED=('park','full','hidden','slip')
+JOBS=('moves','halt','wrong')       # the M key, all steps
 LIMIT,LIMIT_DEG=.15,3.
 if len(sys.argv)!=3 or sys.argv[1]!='--one':
     pick=sys.argv[1:] or list(CASES);t=time.monotonic()
@@ -30,7 +36,7 @@ if len(sys.argv)!=3 or sys.argv[1]!='--one':
     print('PASS' if not bad else 'FAILED: '+', '.join(bad),f'({time.monotonic()-t:.0f} s)');sys.exit(bool(bad))
 case=sys.argv[2];bay=CASES[case]
 os.environ['GZ_PARTITION']=f'route_{case}_{os.getpid()}'
-os.environ['ROS_DOMAIN_ID']=str(61+list(CASES).index(case))
+os.environ['ROS_DOMAIN_ID']=str(41+list(CASES).index(case))
 os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE']='LOCALHOST'
 os.environ['OPENBLAS_NUM_THREADS']='1'
 sys.path.insert(0,str(root/'vision'))
@@ -133,7 +139,47 @@ with tempfile.TemporaryDirectory() as tmp,open(root/f'results/route_{case}.log',
             keys('G',.15);keys('',1);say('G without a bay:',shows());assert 'NOGOAL' in shows() and driven[0]<.01
         if case in LOADED:fetch()
         choose(bay)
-        assert moving(1)<.005,'moves without G'
+        if case not in JOBS:assert moving(1)<.005,'moves without G'
+        if case in JOBS:
+            def job(source,target,until,seconds=600):
+                """One press of M after two clicks"""
+                if source:choose(source)
+                choose(target);keys('',.5);phases.clear();keys('M',.15);assert keys('',seconds,until),(states[0],shows())
+            def stop(what,limit):
+                a=true[0];keys('S',.15);keys('',2.5);d=math.dist(a[:2],true[0][:2]);h=lift[0];say(f'key while {what}: rolled {d:.2f} m, {shows()}');assert d<limit and moving(4)<.01 and abs(lift[0]-h)<.002
+            def again(until,seconds=300):keys('M',.15);assert keys('',seconds,until),(states[0],shows())
+            y=lambda:abs(true[0][1]+42.05)
+            over=lambda:any(k in shows() for k in('FINISHED','NO-CAR','REJECT','FULL','SLIP','LOST','FAILED','NOGOAL','ALIGN'))
+        if case=='moves':
+            at='F1-A02'
+            for to in('F1-B02','F1-G15','F1-F14'):
+                gap_to[0]=9.;driven[0]=0.;s0,w0=sim[0],time.monotonic();job(at,to,over);assert 'FINISHED' in shows(),(states[0],shows())
+                say(f'{at} to {to}: {sim[0]-s0:.0f} s, {driven[0]:.0f} m, {(sim[0]-s0)/(time.monotonic()-w0):.2f} x real time');parked(to)
+                b=goal_pose(place(to));d=math.dist(true[0][:2],b[:2]);say(f'robot {d*1000:.0f} mm from its place in front of {to}, lift {lift[0]*1000:.0f} mm');assert d<LIMIT and lift[0]<.002;at=to
+            say('ok');sys.exit()
+        if case=='halt':
+            keys('M',.15);keys('',1);say('M with one bay:',shows());assert 'NOGOAL' in shows() and driven[0]<.01
+            keys('',2);job('F1-A02','F1-B02',lambda:y()<3.3);stop('driving under the car',.1)
+            again(lambda:y()>4.5);stop('driving to the car',.4)
+            again(lambda:lift[0]>.09);stop('lifting',.01);assert 'HALT' in shows();again(lambda:True);assert moving(2)<.01 and 'HALT' in shows(),'M goes on with a halted lift';lower()
+            at=true[0];far=[0.];phases.clear()
+            def up():far[0]=max(far[0],math.dist(at[:2],true[0][:2]));return lift[0]>.2
+            again(up,40);say(f'K, then M: lifted on the spot, robot moved {far[0]*1000:.0f} mm');assert far[0]<.03
+            assert keys('',60,lambda:lift[0]>.2 and states[0].endswith('[CARRY]') and y()>1),states[0];stop('carrying',.6)
+            again(lambda:y()>3);a=true[0];end=time.monotonic()+8
+            while time.monotonic()<end:rclpy.spin_once(node,timeout_sec=.02)
+            b=true[0];keys('',3);say(f'window silent for 8 s: rolled {math.dist(a[:2],b[:2]):.2f} m, {shows()}');assert math.dist(b[:2],true[0][:2])<.01
+            again(lambda:.05<lift[0]<.15);stop('lowering',.01);assert 'HALT' in shows();lower();keys('',2);parked('F1-B02')
+            say('ready below a car that is already in its new bay:',shows());assert 'READY' in shows()
+            c=cars['F1-A02'];again(over);say(f'the car is not in F1-A02 any more: {shows()}');assert 'NO-CAR' in shows() and moving(3)<.01 and lift[0]<.002 and math.dist(c[:2],cars['F1-A02'][:2])<.01
+            say('ok');sys.exit()
+        if case=='wrong':
+            job('F1-A03','F1-B02',over);say(f'a car that cannot be lifted: {shows()}, lift {lift[0]*1000:.0f} mm');assert 'REJECT' in shows() and moving(6)<.01 and lift[0]<.002,shows()
+            keys('',3);job('F1-A02','F1-B03',over);say(f'taken bay: {shows()}, {abs(true[0][1]+29.95):.2f} m from its middle');assert 'FULL' in shows() and lift[0]>.2 and abs(true[0][1]+29.95)>5.2 and moving(2)<.01
+            keys('',3);job(None,'F1-B06',lambda:true[0][0]>-23.5 and states[0].startswith('DRIVE'))
+            x,yy,a=true[0];r=Pose();r.name='low_amr';r.position.x=x+.2;r.position.y=yy+.06;r.position.z=.002;r.orientation.z=math.sin(a/2);r.orientation.w=math.cos(a/2);ask('set_pose',r,Pose)
+            assert keys('',5,lambda:'SLIP' in shows()),shows();keys('',2);say(f'robot moved under the car: {shows()}');h=lift[0];assert moving(4)<.01 and h>.2 and abs(lift[0]-h)<.002
+            keys('M',.15);assert moving(3)<.01,'M drives after a slip';lower();say('ok');sys.exit()
         s0,w0=sim[0],time.monotonic();keys('G',.15)
         go=lambda x:keys('',60,lambda:true[0][0]>x and states[0].startswith('DRIVE'))
         if case=='full':

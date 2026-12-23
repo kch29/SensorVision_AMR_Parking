@@ -3,7 +3,8 @@
 With sensors (start.sh drive sensors) the A key follows the speed proposed by
 vision/align_controller.py, and the I key and driving with a car follow vision/lift_monitor.py.
 In locate mode one press of G drives to the bay chosen in RViz with the speed proposed by
-vision/route_controller.py, with a car on the lift into the bay; any key stops. Gazebo poses are then used only to wait for the start.
+vision/route_controller.py, with a car on the lift into the bay; any key stops. One press of M does
+all steps to move a car to another bay, in the order of scripts/job_logic.py. Gazebo poses are then used only to wait for the start.
 This program still decides what is sent to the robot, and K lowers the lift without any of the
 vision programs.
 """
@@ -16,6 +17,8 @@ from gz.msgs10.boolean_pb2 import Boolean
 from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.msgs10.odometry_pb2 import Odometry
 from gz.msgs10.model_pb2 import Model
+
+from job_logic import DRIVES,Job,State
 
 TOP=.230
 snapshot=None
@@ -43,11 +46,13 @@ def receive(m):
 PHASES={'ALIGN':'LINE-UP','CHECK':'CHECK','ENTER':'ENTER','DONE':'DONE','BACK':'RETRY','LOST':'LOST','FAILED':'FAILED'}
 proposal=(0.,0.,0.)
 phase='WAIT'
+unseen=False
 def receive_proposal(m):
     global proposal
     proposal=(time.monotonic(),m.linear.x,m.angular.z)
 def receive_phase(m):
-    global phase
+    global phase,unseen
+    unseen='car not seen' in m.data
     phase='BLOCKED' if 'in the way' in m.data else PHASES.get(m.data.split(' ')[0],'WAIT')
 odometry=(0.,0.,False)      # received, simulation time, moving
 height=(0.,0.)              # received, lift height
@@ -61,11 +66,13 @@ def receive_height(m):
 def receive_guard(m):
     global guard
     guard=(time.monotonic(),json.loads(m.data))
-way=(0.,'','-')             # received, phase and bay of vision/route_controller.py
+way=(0.,'','-','')          # received, phase, bay and step of the job from vision/route_controller.py
+at_car=False                # the robot stands in the bay of the car that M moves
 course=(0.,0.,0.)
 def receive_way(m):
-    global way
-    way=(time.monotonic(),*m.data.split(' ')[:2])
+    global way,at_car
+    at_car=' at-car' in m.data
+    way=(time.monotonic(),*m.data.split(' ')[:2],m.data.partition('[')[2].rstrip(']'))
 def receive_course(m):
     global course
     course=(time.monotonic(),m.linear.x,m.angular.z)
@@ -90,7 +97,8 @@ def main():
     driving=node.advertise('/amr/route/active',Boolean)
     node.subscribe(Twist,'/amr/route/cmd_vel',receive_course)
     node.subscribe(StringMsg,'/amr/route/state',receive_way)
-    sensors=False;look=0;lifting=False;auto=held=0
+    working=node.advertise('/amr/route/job',StringMsg)
+    job=Job();sensors=False;look=0;lifting=False;auto=held=0
     for sig in [signal.SIGHUP,signal.SIGINT,signal.SIGTERM]:signal.signal(sig,end)
     buf=b'';line='';last=0
     try:
@@ -158,15 +166,29 @@ def main():
                 # When positions or the window fall silent the robot stands still, for good after 5 seconds
                 pause=stale or now-last>.5 or up and not g
                 if not pause:held=now
-                if fresh or not stale and not pause and (busy or not(down or carried)) or now-held>5:auto=0
+                if fresh or now-held>5 or not job.step and not pause and (busy or not(down or carried)):
+                    auto=0
+                    if job.step in ('LIFT','LOWER') and 'K' not in fresh:target=0. if down else h;lifting=False      # halt the lift too
+                    job.step=''
                 elif pause:auto=now
-                elif now-max(auto,way[0])>3:auto=0;warn='NO-MAP';until=now+4
+                elif job.step in ('',*DRIVES) and now-max(auto,way[0])>3:auto=0;job.step='';warn='NO-MAP';until=now+4
+                elif job.step:
+                    word=job.update(t,State(way[1] if way[3]==job.step else '',phase if now-proposal[0]<.5 else '',unseen,
+                                            aligned,g.get('phase'),stopped,down,carried,busy))
+                    if word:auto=0;warn=word;until=now+5
+                    elif job.step=='LIFT' and not lifting:target=h;lifting=True
+                    elif job.step=='LOWER':target=0.;lifting=False
                 elif way[0]>auto+.3 and way[1] in ('ARRIVED','FULL','LOST','FAILED','NOGOAL'):auto=0;warn=way[1];until=now+5
-                if auto and not pause and now-course[0]<.5:
+                if auto and not pause and job.step=='ALIGN':
+                    guided=True
+                    if now-proposal[0]<.5:msg.linear.x=clamp(proposal[1],.25);msg.angular.z=clamp(proposal[2],.40)
+                elif auto and not pause and now-course[0]<.5 and way[3]==job.step and job.step in ('',*DRIVES):
                     msg.linear.x=clamp(course[1],.85 if up else 1.25)
                     msg.angular.z=clamp(course[2],.45 if up else .80)
-            elif 'G' in fresh and (down or carried) and not busy and not stale:
-                if sensors and now-way[0]<1:auto=held=now;until=0
+            elif fresh & set('GM') and (down or carried) and not busy and not stale:
+                if sensors and now-way[0]<1:
+                    auto=held=now;until=0
+                    if 'M' in fresh:job.start(t,carried,aligned and stopped and at_car)
                 else:warn='NO-MAP';until=now+4                  # only locate mode knows where the robot is
             if not auto and not stale and not busy and (down or carried) and not keys & set('IK'):
                 if 'A' in keys and down and sensors:
@@ -184,17 +206,19 @@ def main():
                     msg.angular.z=(.40 if up else .80)*(('L' in keys)-('R' in keys))
             pub.publish(msg)
             active.publish(Boolean(data=guided))
-            driving.publish(Boolean(data=bool(auto) and held==now))
+            driving.publish(Boolean(data=bool(auto) and held==now and job.step in ('',*DRIVES)))
+            working.publish(StringMsg(data=job.step))
             request.publish(Boolean(data=lifting))
             if now-report>.15:
                 status=('PAUSE' if stale else warn if now<until else
-                        ({'DRIVE':'GO'}.get(way[1],way[1]) if now-course[0]<.5 and way[1]!='IDLE' else 'WAIT') if auto else
+                        ({'DRIVE':'GO'}.get(way[1],way[1]) if now-course[0]<.5 and way[1]!='IDLE' else 'WAIT') if auto and job.step in ('',*DRIVES) else
+                        'HALT' if sensors and target and not lifting and not down else
                         g.get('phase','WAIT') if lifting and g.get('phase') not in ('IDLE','RAISE','CARRY') else 'LIFT' if busy else
                         (phase if now-proposal[0]<.5 else 'WAIT') if guided else
                         'CARRY' if carried else 'LOWER' if up else 'MOVING' if not stopped else 'READY' if aligned else 'DRIVE')
                 where=[round(dx*1000),round(dy*1000)]
                 if sensors:
-                    name=way[2] if auto or now<until and warn in ('ARRIVED','FULL','LOST','FAILED') else 'SENSOR';where=[round(v*1000) for v in g.get('offset') or ()] or ['-','-']
+                    name=way[2]+(f'({job.number()})' if job.step else '') if auto or now<until and warn in ('ARRIVED','FULL','LOST','FAILED','FINISHED') else 'SENSOR';where=[round(v*1000) for v in g.get('offset') or ()] or ['-','-']
                 print(status,name,round(h*1000),*where,flush=True)
                 report=now
     finally:

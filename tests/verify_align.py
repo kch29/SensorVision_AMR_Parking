@@ -24,7 +24,7 @@ if len(sys.argv)!=3 or sys.argv[1]!='--one':
     sys.exit(bool(bad))
 case=sys.argv[2]
 os.environ['GZ_PARTITION']=f'align_{case}_{os.getpid()}'
-os.environ['ROS_DOMAIN_ID']=str(71+CASES.index(case))
+os.environ['ROS_DOMAIN_ID']=str((53 if os.environ.get('LOCATE')=='true' else 71)+CASES.index(case))
 os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE']='LOCALHOST'
 os.environ['OPENBLAS_NUM_THREADS']='1'
 import rclpy
