@@ -11,7 +11,7 @@ amcl:
     base_frame_id: base_link
     odom_frame_id: odom
     global_frame_id: map
-    scan_topic: /scan
+    scan_topic: /scan_fixed     # without parked cars, from vision/bay_filter.py
     tf_broadcast: true
     transform_tolerance: 0.2
 

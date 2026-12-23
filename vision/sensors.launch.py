@@ -61,7 +61,7 @@ def generate_launch_description():
         program('tire_detector', '-r', ['/tf:=', wheel_tf]),
         *[program(name) for name in ('align_controller', 'lift_monitor')],
         program('scan_merger', condition=IfCondition(on_map)),
-        program('scan_odometry', condition=IfCondition(locate)),
+        *[program(name, condition=IfCondition(locate)) for name in ('scan_odometry', 'bay_filter')],
         program('map_recorder', condition=IfCondition(mapping)),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource([FindPackageShare('slam_toolbox'), '/launch/online_sync_launch.py']),

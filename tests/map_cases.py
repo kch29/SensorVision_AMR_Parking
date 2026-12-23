@@ -7,6 +7,8 @@ root=Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(root/'vision'))
 from scan_merger import MOUNTS,STEP,merge,to_robot
 from save_map import FREE,OCCUPIED,UNKNOWN,WALLS,align,read_bays,remove_cars,shift,write_map
+from bay_filter import without_cars
+from scan_odometry import ScanOdometry
 from map_refiner import Drive,between,draw,place,refine,wrap
 ok=[]
 def check(name,good,info=''):ok.append(bool(good));print('ok  ' if good else 'FAIL',name,info)
@@ -31,6 +33,9 @@ c=remove_cars(g,res,o,bays)
 check('tires erased',all(c[cell(o,*t)]==FREE for t in tires))
 check('points outside the building dropped',all(c[cell(o,*t)]==UNKNOWN for t in outside))
 check('pillars and walls kept, even 10 cm off',all(c[cell(o,*t)]==OCCUPIED for t in pillars+walls))
+def view(p,q):d=np.array(p)-q[:2];return np.hypot(*d.T),np.arctan2(d[:,1],d[:,0])-q[2]
+q=np.array((-29.5,-36,.4));left=[np.isfinite(without_cars(*view(p,q+e),q,bays)) for e in((0,0,0),(.1,-.1,0)) for p in(tires,pillars+walls)]
+check('AMCL gets no tires but every pillar and wall, also 14 cm off',not left[0].any() and left[1].all() and not left[2].any() and left[3].all())
 t=np.linspace(-43,43,3000);X,Y=WALLS;ring=np.concatenate([np.stack(np.broadcast_arrays(*v),1) for v in((t*.95,Y),(t*.75,-Y),(X,t),(-X,t))])
 off=np.array((.12,-.09,np.radians(.4)));fix=align(shift(ring,off))
 check('map turned to fit the outer walls',np.hypot(*(shift(shift(ring,off),fix)-ring).T).max()<.002,(np.degrees(fix[2]).round(3),fix[:2].round(3)))
@@ -42,6 +47,11 @@ def scan(q):
     with np.errstate(all='ignore'):
         den=d[:,:1]*e[:,1]-d[:,1:]*e[:,0];r=(w[:,0]*e[:,1]-w[:,1]*e[:,0])/den;u=(w[:,0]*d[:,1:]-w[:,1]*d[:,:1])/den
     r=np.where((r>.05)&(u>=0)&(u<=1),r,np.inf).min(1);ok=r<14;r=r+rng.normal(0,.005,len(r));return (np.stack([np.cos(t-q[2]),np.sin(t-q[2])],1)*r[:,None])[ok]
+def drive_by(real,wheels):
+    s=ScanOdometry();p=[s.update(scan(a),b).copy() for a,b in zip(real,wheels)];p=np.array(p);return np.hypot(*(between(p[0][None],p[-1:])-between(real[:1],real[-1:]))[0,:2])
+line=np.array([(-15+.12*i,-12.5,0.) for i in range(100)]);still=np.tile((19.,-9.,0.),(40,1));spin=still+np.arange(40)[:,None]*(.15,0,0)
+a=drive_by(line,line);check('driving along a wall counts as driving',a<.1,f'{a*1000:.0f} mm off after 12 m')
+a=drive_by(still,spin);check('spinning wheels count as standing',a<.1,f'{a*1000:.0f} mm off, wheels {spin[-1,0]-19:.1f} m')
 true=[];corner=[(-15,-10),(15,-10),(15,10),(-15,10),(-15,0),(15,0)];h=0.
 for a,b in zip(corner,corner[1:]):
     n=np.arctan2(b[1]-a[1],b[0]-a[0]);d=wrap(n-h);true+=[(*a,h+d*v) for v in np.linspace(0,1,12)[1:]];h=h+d

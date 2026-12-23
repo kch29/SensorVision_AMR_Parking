@@ -22,6 +22,9 @@ OWN_CAR = (2.0, 1.15)               # points this close (m) may belong to the ca
 MIN_POINTS = 25
 USED_POINTS = 260                   # of each scan
 GOOD_FIT = .9
+# So much more of the scan must fit before the wheels are not believed. Driving along a bare wall reached
+# 0.095 by chance, wheels spinning at a wall 0.30 and more.
+WHEELS_WRONG = .2
 
 
 def compose(a, b):
@@ -60,7 +63,7 @@ class ScanOdometry:
             self.fit, now = self.match(points, expected, expected, trust)
             for m in (np.zeros(3), self.step) if self.fit < GOOD_FIT else ():
                 fit, other = self.match(points, compose(before, m), compose(before, m), trust)
-                if fit > self.fit + .10:
+                if fit > self.fit + WHEELS_WRONG:
                     self.fit, now = fit, other
             old = self.pose
             self.pose = compose(self.reference[2], now)

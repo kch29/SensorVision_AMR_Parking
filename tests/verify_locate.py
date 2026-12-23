@@ -1,12 +1,19 @@
 """Check the position from AMCL on the saved map in an isolated Gazebo run. Needs: source /opt/ros/jazzy/setup.bash
 
-    python3 tests/verify_locate.py [drive|north|start|rough|carry] [bag|score]
+    python3 tests/verify_locate.py [drive|north|start|rough|carry] [moved|empty|full] [bag|score]
 
 drive  218 m through three aisles, all errors must stay within 100 mm and 2 degrees, or 4 degrees while turning
 north  194 m through the other aisles, same limits
 start  AMCL is told a start 0.57 m and 8 degrees wrong and must be within the limits after 10 m
 rough  driving like a hurried person: full speed, sudden stops, spins, wheels spinning against a wall
 carry  lifts F1-A02 and drives and turns with it
+
+The map was drawn with 50 parked cars. Other cars than on that day (F1-A02 always stays):
+moved  the other 49 cars stand in bays that were free
+empty  no other cars
+full   all 250 bays taken. The 200 added cars are only four tires, all that the LiDARs see of a car;
+       200 complete cars need more memory than this PC has
+
 This script is the driver. In the first three cases it steers with the position from AMCL and the true
 position is only used for scoring, at the same moment as the estimate. In rough and carry it steers with
 the true position, like a person who watches the Gazebo window, so a wrong estimate changes nothing.
@@ -17,8 +24,9 @@ score  only scores results/locate_CASE.csv of the last drive again
 When a turn starts the wheels slip, and the next scan can correct that only 0.1 s later. Hence the wider
 limit while the robot turns faster than 3 degrees per second.
 """
-import math,os,shutil,signal,subprocess,sys,tempfile,time
+import csv,math,os,random,shutil,signal,subprocess,sys,tempfile,time
 from pathlib import Path
+import xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(root/'vision'))
 # Route, start error told to AMCL (m, m, deg), metres driven before the limits count
@@ -33,8 +41,10 @@ SCRIPT={
     'carry':[('to',-29.7,-39),('park',-29.7,-42.05),('lift',.23),('back',-29.7,-36),('to',-8,-36),('keys',0,.4,8),('to',-24,-36),('keys',0,-.4,8),('to',-10,-36),('lift',0.),('back',-18,-36),('to',-24,-36)]}
 CASES.update({c:([],(0,0,0),0) for c in SCRIPT})
 case=next((a for a in sys.argv[1:] if a in CASES),'drive')
+LAYOUTS=['','moved','empty','full']
+layout=next((a for a in sys.argv[1:] if a in LAYOUTS),'')
 os.environ['GZ_PARTITION']=f'locate_{os.getpid()}'
-os.environ['ROS_DOMAIN_ID']=str(82+list(CASES).index(case))
+os.environ['ROS_DOMAIN_ID']=str(82+list(CASES).index(case)+len(CASES)*LAYOUTS.index(layout))      # up to 101
 os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE']='LOCALHOST'
 os.environ['OPENBLAS_NUM_THREADS']='1'
 import numpy as np
@@ -51,8 +61,8 @@ from save_map import START
 SPEED,TURN,LIMIT,LIMIT_DEG,LIMIT_TURNING,TURNING,LIMIT_BLOCKED=1.2,.8,.10,2.,4.,3.,.40      # turns as fast as the arrow keys do
 WAY,WRONG,FREE_M=CASES[case]
 wrap=lambda a:math.remainder(a,2*math.pi)
-def say(*a):print(f'[{time.monotonic()-t0:5.0f} s] {case}:',*a,flush=True)
-t0=time.monotonic();true=[];sim=[0.];procs=[];name=f'locate_{case}'
+def say(*a):print(f'[{time.monotonic()-t0:5.0f} s] {case} {layout}'.rstrip()+':',*a,flush=True)
+t0=time.monotonic();true=[];sim=[0.];procs=[];name='_'.join(filter(None,('locate',case,layout)))
 def on_pose(m):
     for p in m.pose:
         if p.name=='low_amr':true.append((m.header.stamp.sec+1e-9*m.header.stamp.nsec,p.position.x,p.position.y,2*math.atan2(p.orientation.z,p.orientation.w)))
@@ -71,6 +81,22 @@ def score(d,lost=0):
     say(f'heading: largest {worst(g[turning]):.2f} deg while turning, {worst(g[~turning]):.2f} deg otherwise; at the end {every[-1,7]*1000:.0f} mm, {every[-1,8]:.2f} deg'+(f'; {blocked*1000:.0f} mm while blocked' if blocked else ''))
     good=whole and e.max()<LIMIT*1000 and worst(g[turning])<LIMIT_TURNING and worst(g[~turning])<LIMIT_DEG and blocked<LIMIT_BLOCKED
     say('PASS' if good else f'FAILED: needs the whole route within {LIMIT*1000:.0f} mm and {LIMIT_DEG:.0f} deg, {LIMIT_TURNING:.0f} deg while turning');return good
+def park(file):
+    """Change the parked cars in a world file"""
+    tree=ET.parse(file);world=tree.getroot().find('world');bays=list(csv.DictReader(open(root/'data/bays.csv')))
+    cars=[m for m in world.findall('model') if m.get('name').startswith('car_') and m.get('name')!='car_F1-A02'];free=[b for b in bays if b['occupied']=='0']
+    at=lambda b:f"{b['x_m']} {b['y_m']} 0 0 0 {math.radians(float(b['yaw_deg']))}"
+    if layout=='moved':
+        for m,b in zip(cars,random.Random(1).sample(free,len(cars))):m.find('pose').text=at(b)
+    if layout=='empty':
+        for m in cars:world.remove(m)
+    if layout=='full':
+        shape='<geometry><cylinder><radius>.313</radius><length>.22</length></cylinder></geometry>'
+        for b in free:
+            tires=''.join(f"<{k} name='{k}{x}{y}'><pose>{x} {y} .313 1.570796 0 0</pose>{shape}</{k}>" for k in('visual','collision') for x in(1.41,-1.41) for y in(.825,-.825))
+            world.append(ET.fromstring(f"<model name='car_{b['bay']}'><static>true</static><pose>{at(b)}</pose><link name='tires'>{tires}</link></model>"))
+    tree.write(file);places=[m.findtext('pose').split()[:2] for m in world.findall('model') if m.get('name').startswith('car_')]
+    assert len({tuple(map(float,p)) for p in places})==len(places),'two cars in one bay';say(len(places),'cars parked')
 if 'score' in sys.argv:sys.exit(not score(np.loadtxt(root/f'results/{name}.csv',delimiter=',',skiprows=1)))
 signal.signal(signal.SIGTERM,lambda *_:sys.exit('terminated'))
 def run(args,log):procs.append(subprocess.Popen(args,stdout=log,stderr=subprocess.STDOUT,start_new_session=True))
@@ -79,6 +105,7 @@ with tempfile.TemporaryDirectory() as tmp,open(root/f'results/{name}.log','w') a
     try:
         subprocess.run([sys.executable,root/'scripts/prepare.py','parking-drive.sdf',tmp,'sensors'],check=True)
         world=Path(tmp)/'drive.sdf';world.write_text(world.read_text().replace('<real_time_factor>1<','<real_time_factor>0<'))   # as fast as possible
+        if layout:park(world)
         run(['gz','sim','-r','-s',str(world)],log)
         run(['/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge','/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock'],log)
         run(['ros2','launch',str(root/'vision/sensors.launch.py'),'rviz:=false','locate:=true'],log)
@@ -102,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp,open(root/f'results/{name}.log','w') a
             m=Twist();m.linear.x=v;m.angular.z=w;pub.publish(m);time.sleep(.01)
         def error(p):
             r=true_at(p[3]);return math.dist(p[:2],r[:2]),abs(math.degrees(wrap(p[2]-r[2])))
-        end=time.monotonic()+50
+        end=time.monotonic()+120
         while not(pose() and true):
             assert time.monotonic()<end,f'no position, see results/{name}.log';send(0.,0.)
         if any(WRONG):
@@ -122,7 +149,7 @@ with tempfile.TemporaryDirectory() as tmp,open(root/f'results/{name}.log','w') a
         rows=[];late=[];state=[1];lost=0;beat=w0+20
         def go(command,done):
             global lost,beat
-            limit=time.monotonic()+400
+            limit=time.monotonic()+900
             while True:
                 assert time.monotonic()<limit,'stuck'
                 p=pose()
