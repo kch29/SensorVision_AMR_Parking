@@ -3,17 +3,18 @@ set -eo pipefail
 cd "$(dirname "$0")"
 mode=${1:-drive}
 sensors=${2:-}
-usage='Usage: bash start.sh [drive|lite|full] [sensors|mapping]'
+usage='Usage: bash start.sh [drive|lite|full] [sensors|locate|mapping]'
 case "$mode" in
   drive) file=parking-drive.sdf ;;
   lite) file=parking-lite.sdf ;;
   full) file=parking.sdf ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
-mapping=false
+extra=
 case "$sensors" in
   ''|sensors) ;;
-  mapping) sensors=sensors; mapping=true ;;   # sensors plus map drawing
+  mapping) sensors=sensors; extra=mapping:=true ;;   # sensors plus map drawing
+  locate) sensors=sensors; extra=locate:=true ;;     # sensors plus position on the map
   *) echo "$usage" >&2; exit 2 ;;
 esac
 source /opt/ros/jazzy/setup.bash
@@ -32,7 +33,7 @@ controller=$!
 vision=
 if [[ -n "$sensors" ]]; then
   # Own process group: stopping only ros2 launch would leave RViz and the bridge running
-  setsid ros2 launch "$PWD/vision/sensors.launch.py" "mapping:=$mapping" 9>&- &
+  setsid ros2 launch "$PWD/vision/sensors.launch.py" $extra 9>&- &
   vision=$!
 fi
 cleanup() {

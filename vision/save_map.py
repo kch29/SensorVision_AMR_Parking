@@ -96,7 +96,11 @@ def read_bays(path=ROOT / 'data/bays.csv'):
 
 
 def write_map(name, grid, resolution, origin):
-    """NAME.png and NAME.yaml. PNG so that VS Code and GitHub can show it."""
+    """NAME.png and NAME.yaml, and NAME_amcl.yaml for AMCL. PNG so that VS Code and GitHub can show it.
+
+    AMCL takes the corner of a cell for its middle, which would put the robot half a cell (25 mm) too far
+    left and down. NAME_amcl.yaml is the same picture moved by half a cell to cancel that.
+    """
     name = Path(name)
     name.parent.mkdir(parents=True, exist_ok=True)
     grey = np.full(grid.shape, SHADES[UNKNOWN], np.uint8)
@@ -111,9 +115,11 @@ def write_map(name, grid, resolution, origin):
     name.with_suffix('.png').write_bytes(
         b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 0, 0, 0, 0))
         + chunk(b'IDAT', zlib.compress(rows.tobytes(), 9)) + chunk(b'IEND', b''))
-    name.with_suffix('.yaml').write_text(
-        f'image: {name.name}.png\nmode: trinary\nresolution: {resolution:.3f}\n'
-        f'origin: [{origin[0]:.3f}, {origin[1]:.3f}, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n')
+    for ending, move in (('.yaml', 0), ('_amcl.yaml', resolution / 2)):
+        name.with_name(name.name + ending).write_text(
+            f'image: {name.name}.png\nmode: trinary\nresolution: {resolution:.3f}\n'
+            f'origin: [{origin[0] + move:.3f}, {origin[1] + move:.3f}, 0.0]\n'
+            'negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n')
 
 
 def main():

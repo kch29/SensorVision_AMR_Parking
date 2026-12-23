@@ -1,0 +1,50 @@
+# Position of the robot in maps/car_park (AMCL). Coordinates are those of data/bays.csv.
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    topic_name: map
+    frame_id: map
+
+amcl:
+  ros__parameters:
+    use_sim_time: true
+    base_frame_id: base_link
+    odom_frame_id: odom
+    global_frame_id: map
+    scan_topic: /scan
+    tf_broadcast: true
+    transform_tolerance: 0.2
+
+    # The robot always starts here. Pillars repeat every 13.5 m, so AMCL cannot find out by itself where
+    # it is. After starting anywhere else, set the position in RViz with "2D Pose Estimate".
+    set_initial_pose: true
+    initial_pose: {x: -29.7, y: -36.65, z: 0.0, yaw: -1.5708}
+
+    # The movement comes from vision/scan_odometry.py, which compares scans and so notices slipping
+    # wheels. The omni model also allows for errors to the side. All values are variances.
+    robot_model_type: nav2_amcl::OmniMotionModel
+    alpha1: 0.05        # turning error from turning
+    alpha2: 0.0005      # turning error from driving
+    alpha3: 0.01        # distance error from driving
+    alpha4: 0.002       # distance error from turning
+    alpha5: 0.005       # sideways error
+
+    # Parked cars are not on the map. Points more than 0.4 m from a wall or pillar count as "something
+    # else" (z_rand). With plain likelihood_field the tires pulled the position up to 0.2 m away.
+    laser_model_type: likelihood_field_prob
+    do_beamskip: false
+    laser_likelihood_max_dist: 0.4
+    laser_max_range: 15.0
+    laser_min_range: 0.1
+    max_beams: 720
+    sigma_hit: 0.12
+    z_hit: 0.7
+    z_rand: 0.3
+
+    min_particles: 3000
+    max_particles: 8000
+    update_min_d: 0.15
+    update_min_a: 0.02          # every scan while turning
+    resample_interval: 1
+    recovery_alpha_fast: 0.0    # never scatter particles over the car park: aisles look alike
+    recovery_alpha_slow: 0.0

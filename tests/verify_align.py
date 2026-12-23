@@ -1,6 +1,7 @@
 """Isolated Gazebo run of the sensor-guided entry. Needs: source /opt/ros/jazzy/setup.bash
 
     python3 tests/verify_align.py [offset|push|release|obstacle|lift|crash|refuse|slip ...]
+    LOCATE=true python3 tests/verify_align.py ...      the same with localisation on the map running
 
 Runs each case in its own simulation, two at a time (each needs a few GB of memory). This script plays the part of the driver:
 it "holds the key" and forwards /align/cmd_vel. In lift and crash the real scripts/drive.py drives
@@ -91,7 +92,7 @@ with tempfile.TemporaryDirectory() as tmp,open(root/f'results/align_{case}.log',
         subprocess.run([sys.executable,root/'scripts/prepare.py','parking-drive.sdf',tmp,'sensors'],check=True)
         run(['gz','sim','-r','-s',tmp+'/drive.sdf'],log)
         run(['/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge','/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock'],log)
-        run(['ros2','launch',str(root/'vision/sensors.launch.py'),'rviz:=false'],log)
+        run(['ros2','launch',str(root/'vision/sensors.launch.py'),'rviz:=false','locate:='+os.environ.get('LOCATE','false')],log)
         rclpy.init();node=rclpy.create_node('align_check')
         node.create_subscription(Clock,'/clock',lambda m:sim.__setitem__(0,m.clock.sec+1e-9*m.clock.nanosec),rclpy.qos.qos_profile_sensor_data)
         phases=[]

@@ -23,6 +23,7 @@ Visualization Manager:
   Tools:
     - {Class: rviz_default_plugins/MoveCamera}
     - {Class: rviz_default_plugins/Measure}
+    - {Class: rviz_default_plugins/SetInitialPose, Topic: {Value: /initialpose}}
   Views:
     Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Top view, Scale: 9, X: 0, Y: 0, Angle: 0, Target Frame: map}
 Window Geometry: {Width: 1000, Height: 900}
