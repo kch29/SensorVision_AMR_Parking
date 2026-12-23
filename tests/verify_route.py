@@ -1,6 +1,6 @@
 """Isolated Gazebo runs of driving to a bay. Needs: source /opt/ros/jazzy/setup.bash
 
-    python3 tests/verify_route.py [enter|far|obstacle|lost|stop ...]
+    python3 tests/verify_route.py [enter|far|obstacle|lost|stop|park|full|hidden|slip ...]
 
 Runs each case in its own simulation, two at a time (each needs a few GB of memory). The bay is chosen
 with /clicked_point like a click in RViz, and the real scripts/drive.py drives after the key G.
@@ -9,13 +9,19 @@ far       to the bay furthest away
 obstacle  a post appears in the aisle; the robot has to stop, wait and go on when it is gone
 lost      AMCL is told a wrong position while driving; the robot has to stop and give up
 stop      a key stops, G goes on, the window falls silent for a moment, the controller dies
+With the car of F1-A02, fetched with the keys A and I:
+park      into a bay with a pillar behind and cars on both sides, K, and away without the car
+full      refuses a taken bay, then parks in another one, where a post appears while driving in
+hidden    a post beside a corner, out of sight of the LiDARs when the robot turns, and one in the way
+slip      the car is moved on the pads while driving; the robot has to stop, K lowers
 True positions are only used for scoring and to place the post.
 """
 from concurrent.futures import ThreadPoolExecutor
 import csv,math,os,signal,subprocess,sys,tempfile,time
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
-CASES={'enter':'F1-C01','far':'F1-J24','obstacle':'F1-A15','lost':'F1-A25','stop':'F1-A15'}
+CASES={'enter':'F1-C01','far':'F1-J24','obstacle':'F1-A15','lost':'F1-A25','stop':'F1-A15','park':'F1-G15','full':'F1-B03','hidden':'F1-C04','slip':'F1-A15'}
+LOADED=('park','full','hidden','slip')
 LIMIT,LIMIT_DEG=.15,3.
 if len(sys.argv)!=3 or sys.argv[1]!='--one':
     pick=sys.argv[1:] or list(CASES);t=time.monotonic()
@@ -36,19 +42,29 @@ from gz.transport13 import Node as GzNode
 from gz.msgs10.boolean_pb2 import Boolean
 from gz.msgs10.entity_factory_pb2 import EntityFactory
 from gz.msgs10.entity_pb2 import Entity
+from gz.msgs10.pose_pb2 import Pose
 from gz.msgs10.pose_v_pb2 import Pose_V
 from route_logic import AISLES,LANES,goal_pose
-BAY=next((float(r['x_m']),float(r['y_m']),math.radians(float(r['yaw_deg']))) for r in csv.DictReader(open(root/'data/bays.csv')) if r['bay']==bay)
-GOAL=goal_pose(BAY);true=[None];sim=[0.];states=[''];phases=[];beside=[0.];driven=[0.]
+from route_cases import TAKEN,WALLS,apart
+import numpy as np
+def place(bay):return next((float(r['x_m']),float(r['y_m']),math.radians(float(r['yaw_deg']))) for r in csv.DictReader(open(root/'data/bays.csv')) if r['bay']==bay)
+BAY=place(bay);GOAL=goal_pose(BAY,case in LOADED);cars={};lift=[0.];gap_to=[9.];count=[0]
+OTHERS=np.vstack([WALLS]+[(b[0],b[1],.94,2.3) for b in TAKEN if abs(b[0]+29.7)+abs(b[1]+42.05)>.1])      # the parked cars stand still in this world
+true=[None];sim=[0.];states=[''];phases=[];beside=[0.];driven=[0.]
 t0=time.monotonic();procs=[];ctrl=None
 def say(*a):print(f'[{time.monotonic()-t0:4.0f} s] {case}:',*a,flush=True)
 def on_pose(m):
     for p in m.pose:
+        if p.name=='lift':lift[0]=p.position.z
+        if p.name.startswith('car_F1-'):cars[p.name[4:]]=(p.position.x,p.position.y,2*math.atan2(p.orientation.z,p.orientation.w))
+        if p.name=='car_F1-A02' and lift[0]>.2:
+            count[0]+=1
+            if count[0]%10==0:gap_to[0]=min(gap_to[0],apart(cars['F1-A02'],OTHERS,(2.3,.94)))
         if p.name=='low_amr':
             new=p.position.x,p.position.y,2*math.atan2(p.orientation.z,p.orientation.w)
             if true[0]:driven[0]+=math.dist(new[:2],true[0][:2])
             true[0]=new
-            if abs(new[0]-GOAL[0])>.3:beside[0]=max(beside[0],min([abs(new[1]-a) for a in AISLES]+[abs(new[0]-a) for a in LANES]) if driven[0]>3 else 0)
+            if abs(new[0]-GOAL[0])>.3 and abs(new[0]+29.7)>.3:beside[0]=max(beside[0],min([abs(new[1]-a) for a in AISLES]+[abs(new[0]-a) for a in LANES]) if driven[0]>3 else 0)
 def on_state(m):
     states[0]=m.data;p=m.data.split()[0]
     if not phases or phases[-1]!=p:phases.append(p);say(f'{sim[0]:6.1f} s ',m.data)
@@ -68,6 +84,23 @@ def keys(k,seconds,until=lambda:False):
         for _ in range(10):rclpy.spin_once(node,timeout_sec=0)
         time.sleep(.03)
     return until()
+def post(x,y,name='post'):
+    r=EntityFactory();r.sdf=f'<sdf version="1.10"><model name="{name}"><static>true</static><link name="l"><visual name="v"><geometry><cylinder><radius>0.06</radius><length>1</length></cylinder></geometry></visual></link></model></sdf>'
+    r.pose.position.x=x;r.pose.position.y=y;r.pose.position.z=.5;ask('create',r,EntityFactory)
+def remove(name='post'):q=Entity();q.name=name;q.type=Entity.MODEL;ask('remove',q,Entity);say(name,'removed')
+def choose(name):
+    b=place(name);m=PointStamped();m.header.frame_id='map';m.point.x=b[0]+.4;m.point.y=b[1]-.8;click.publish(m)
+    assert keys('',5,lambda:states[0].startswith('IDLE '+name)),states[0]
+def fetch():
+    """Drive under the car of F1-A02 and lift it"""
+    assert keys('A',130,lambda:'ready to lift' in align[0] or align[0].split()[0] in('LOST','FAILED')) and 'ready' in align[0],align[0]
+    keys('',1.5);keys('I',.15);assert keys('',20,lambda:'CARRY' in shows()),shows();say('car lifted');driven[0]=0.
+def parked(name):
+    keys('',1.5);b=place(name);x,y,a=cars['F1-A02'];d=x-b[0],y-b[1];e=abs(math.degrees(math.remainder(a-b[2],math.pi)))
+    say(f'{shows()}: car {d[0]*1000:+.0f} mm aside, {d[1]*1000:+.0f} mm along, {e:.2f} deg from the middle of {name}; closest to a car, wall or pillar {gap_to[0]:.2f} m')
+    assert 'ARRIVED' in phases and max(map(abs,d))<LIMIT and e<LIMIT_DEG and gap_to[0]>.2
+def lower():keys('K',.15);keys('',5);say(f'K: lift {lift[0]*1000:.0f} mm, {shows()}');assert lift[0]<.002
+ended=lambda:any(k in shows() for k in('ARRIVED','FULL','LOST','FAILED'))
 def shows():return shown.read_text().split('\n')[-2]
 def moving(seconds):a=true[0];keys('',seconds);return math.dist(a[:2],true[0][:2])
 def error():
@@ -98,11 +131,33 @@ with tempfile.TemporaryDirectory() as tmp,open(root/f'results/route_{case}.log',
         keys('',1)
         if case=='stop':
             keys('G',.15);keys('',1);say('G without a bay:',shows());assert 'NOGOAL' in shows() and driven[0]<.01
-        m=PointStamped();m.header.frame_id='map';m.point.x=BAY[0]+.4;m.point.y=BAY[1]-.8;click.publish(m)
-        assert keys('',5,lambda:states[0].startswith('IDLE '+bay)),states[0]
+        if case in LOADED:fetch()
+        choose(bay)
         assert moving(1)<.005,'moves without G'
         s0,w0=sim[0],time.monotonic();keys('G',.15)
         go=lambda x:keys('',60,lambda:true[0][0]>x and states[0].startswith('DRIVE'))
+        if case=='full':
+            assert keys('',150,ended) and 'FULL' in shows(),states[0];keys('',1);d=abs(true[0][1]-BAY[1]);say(f'refused, {d:.2f} m from the middle of {bay}');assert d>5.2 and moving(1)<.01
+            choose('F1-B02');phases.clear();keys('',5);keys('G',.15);b=place('F1-B02');assert keys('',100,lambda:abs(true[0][1]-b[1])<2.),states[0]
+            y=b[1]+2.3+.25;post(b[0]+.4,y);assert keys('',10,lambda:'BLOCKED' in states[0]),states[0]
+            keys('',2);say(f'stopped with {y-.06-2.3-true[0][1]:.2f} m between bumper and post');assert y-.06-2.3-true[0][1]>.1 and moving(2)<.01;remove()
+            assert keys('',60,ended) and 'ARRIVED' in shows(),states[0];parked('F1-B02');lower();say('ok');sys.exit()
+        if case=='hidden':
+            post(-37.4,-33.8);assert keys('',90,lambda:'seen beside' in states[0]),states[0];d=math.dist(true[0][:2],(-37.4,-33.8));say(f'did not turn, {d:.2f} m from the post, {shows()}');assert moving(3)<.01
+            remove();keys('S',.15);keys('',7);keys('G',.15);assert keys('',60,lambda:true[0][1]>-31 and states[0].startswith('DRIVE')),states[0]
+            at=true[0][1]+6.;post(-37.6,at,'post2');assert keys('',20,lambda:'BLOCKED' in states[0]),states[0]
+            keys('',2);gap=at-.06-2.3-true[0][1];say(f'stopped with {gap:.2f} m between bumper and post, {shows()}');assert gap>.3 and moving(2)<.01 and 'BLOCKED' in shows()
+            remove('post2');y=true[0][1];assert keys('',30,lambda:true[0][1]>y+2),states[0];say('went on');say('ok');sys.exit()
+        if case=='slip':
+            assert keys('',90,lambda:true[0][0]>-20 and states[0].startswith('DRIVE')),states[0]
+            x,y,a=true[0];r=Pose();r.name='low_amr';r.position.x=x+.2;r.position.y=y+.06;r.position.z=.002;r.orientation.z=math.sin(a/2);r.orientation.w=math.cos(a/2);ask('set_pose',r,Pose);a=true[0]
+            assert keys('',5,lambda:'SLIP' in shows()),shows();keys('',2);say(f'robot moved under the car: {shows()}, rolled {math.dist(a[:2],true[0][:2]):.2f} m');assert moving(3)<.01
+            keys('G',.15);assert moving(3)<.01,'G drives after a slip';lower();say('ok');sys.exit()
+        if case=='park':
+            assert keys('',500,ended),states[0]
+            say(f'{sim[0]-s0:.0f} s, {driven[0]:.0f} m, {(sim[0]-s0)/(time.monotonic()-w0):.2f} x real time, at most {beside[0]*1000:.0f} mm beside the way');parked(bay);lower();keys('',2);c=cars['F1-A02']
+            choose('F1-F13');keys('G',.15);assert keys('',60,lambda:abs(true[0][1]-18)<.3 and abs(true[0][2])<9 and states[0].startswith(('TURN','DRIVE'))),states[0]
+            keys('',2);d=math.dist(c[:2],cars['F1-A02'][:2]);say(f'left the bay without the car, which moved {d*1000:.1f} mm');assert d<.01;say('ok');sys.exit()
         if case=='obstacle':
             assert go(-20),states[0]
             r=EntityFactory();r.sdf='<sdf version="1.10"><model name="post"><static>true</static><link name="l"><visual name="v"><geometry><cylinder><radius>0.06</radius><length>1</length></cylinder></geometry></visual></link></model></sdf>'

@@ -1,9 +1,12 @@
 """ROS 2 node: propose how to drive to the bay that was clicked on the map. Runs in locate mode.
 
+The empty robot stops in front of the bay. With a car on the lift it goes on into the bay if it is empty.
+
 In:   /clicked_point            PointStamped, RViz tool "Publish Point"
       /route/active             Bool, repeated by scripts/drive.py while the robot may drive by itself
       /map, /scan, /scan_fixed  walls, everything the LiDARs see, the same without parked cars
       /odom, TF map -> odom -> base_link
+      /lift/joints              JointState, a raised lift means that a car is on it
 Out:  /route/cmd_vel            Twist, a proposal only. Zero unless /route/active is fresh and true
       /route/state              String: phase, bay and metres left
       /route/markers            robot, chosen bay and way for RViz
@@ -23,15 +26,17 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from sensor_msgs.msg import LaserScan
+from sensor_msgs.msg import JointState, LaserScan
 from std_msgs.msg import Bool, String
 from tf2_msgs.msg import TFMessage
 from visualization_msgs.msg import Marker, MarkerArray
 
-from route_logic import OLD, Router, View, WallMap, goal_pose, nearest_bay, plan
+from route_logic import OLD, Memory, Router, View, WallMap, goal_pose, nearest_bay, plan, to_map
 from save_map import read_bays
 
 KEY_TIMEOUT = .5        # seconds
+RAISED = .1             # m, scripts/drive.py lets the robot drive only with the lift fully down or up
+LOOKED = 5.5            # seconds of standing without G: a person has looked, things beside the car are forgotten
 GREEN, BLUE, RED, SLATE = (.1, .75, .25), (.05, .35, 1.), (.9, .1, .1), (.3, .38, .5)
 NAMES = [r['bay'] for r in csv.DictReader(open(Path(__file__).resolve().parent.parent / 'data/bays.csv'))]
 
@@ -72,12 +77,15 @@ class RouteController(Node):
         self.places = deque(maxlen=20)      # time, x, y, heading in odom, one for every scan
         self.speed = 0., 0.
         self.held, self.drawn = -1e9, -1e9
+        self.lift = -1e9, 0.                # received, height
+        self.moved = 0.                     # last time that the robot moved or was allowed to
         self.create_subscription(OccupancyGrid, '/map', self.on_grid,
                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(LaserScan, '/scan', self.on_scan, 5)
         self.create_subscription(LaserScan, '/scan_fixed', self.on_fixed, 5)
         self.create_subscription(TFMessage, '/tf', self.on_tf, QoSProfile(depth=100))
         self.create_subscription(Odometry, '/odom', self.on_odom, 5)
+        self.create_subscription(JointState, '/lift/joints', self.on_lift, 5)
         self.create_subscription(PointStamped, '/clicked_point', self.on_click, 5)
         self.create_subscription(Bool, '/route/active', self.on_active, 5)
         self.command = self.create_publisher(Twist, '/route/cmd_vel', 5)
@@ -103,6 +111,11 @@ class RouteController(Node):
         place = next((p for p in self.places if abs(p[0] - seconds(m.header.stamp)) < .001), None)
         if self.walls and self.on_map and place:
             self.fit = self.walls.fit(points_of(m), self.to_map(place[1:]))
+        if self.on_map and place and self.scan and abs(self.scan[0] - place[0]) < .001:
+            if self.loaded():
+                self.logic.memory.see(self.scan[1], self.to_map(place[1:]))
+            else:
+                self.logic.memory = Memory()
 
     def on_tf(self, message):
         for m in message.transforms:
@@ -115,6 +128,12 @@ class RouteController(Node):
 
     def on_odom(self, m):
         self.speed = m.twist.twist.linear.x, m.twist.twist.angular.z
+
+    def on_lift(self, m):
+        self.lift = self.now(), sum(m.position)
+
+    def loaded(self):
+        return self.lift[1] > RAISED
 
     def on_active(self, m):
         self.held = self.now() if m.data else -1e9
@@ -157,14 +176,22 @@ class RouteController(Node):
     def update(self):
         view, speed, turn = self.view(), 0., 0.
         name = NAMES[self.goal] if self.goal is not None else '-'
-        if not 0 <= self.now() - self.held < KEY_TIMEOUT:
+        allowed = 0 <= self.now() - self.held < KEY_TIMEOUT
+        if allowed or abs(self.speed[0]) + abs(self.speed[1]) > .02 or self.moved > self.now():
+            self.moved = self.now()
+        elif self.now() - self.moved > LOOKED:
+            self.logic.memory = Memory()
+        if not allowed:
             self.logic.idle()
             text = f'IDLE {name}' + ('' if view.pose else '  no position')
         elif self.goal is None:
             text = 'NOGOAL -'
+        elif not 0 <= self.now() - self.lift[0] < 1.:
+            self.logic.idle()
+            text = f'WAIT {name}  no lift height'
         else:
             if self.logic.phase == 'IDLE' and view.pose:
-                self.logic.start(view, self.bays[self.goal])
+                self.logic.start(view, self.bays[self.goal], self.loaded())
             if self.logic.phase == 'IDLE':
                 text = f'WAIT {name}  no position'
             else:
@@ -181,9 +208,13 @@ class RouteController(Node):
     def robot(self, pose):
         """Body in true size, a longer arrow to the front that is easy to find, and a label"""
         if not pose:
-            return [Marker(ns=n, action=Marker.DELETE) for n in ('robot', 'front', 'label')]
+            return [Marker(ns=n, action=Marker.DELETE) for n in ('load', 'robot', 'front', 'label')]
         x, y, a = pose
-        return [marker('robot', Marker.CUBE, BLUE, (2.12, 1.12, .14), at=pose),
+        car = np.array(((2.3, .94), (2.3, -.94), (-2.3, -.94), (-2.3, .94), (2.3, .94)))
+        load = marker('load', Marker.LINE_STRIP, BLUE, .15, to_map(car, pose))
+        if not self.loaded():
+            load.action = Marker.DELETE
+        return [load, marker('robot', Marker.CUBE, BLUE, (2.12, 1.12, .14), at=pose),
                 marker('front', Marker.ARROW, BLUE, (5., .5, .3), at=pose),
                 marker('label', Marker.TEXT_VIEW_FACING, BLUE, 2., text='AMR',
                        at=(x - 3. * cos(a), y - 2.4 * sin(a), 0.))]
@@ -191,7 +222,7 @@ class RouteController(Node):
     def way(self, pose, name):
         if self.goal is None or not pose:
             return []
-        legs = self.logic.legs if self.logic.phase != 'IDLE' else plan(pose, self.bays[self.goal])
+        legs = self.logic.legs if self.logic.phase != 'IDLE' else plan(pose, self.bays[self.goal], self.loaded())
         x, y = self.bays[self.goal][:2]
         refused = isinstance(legs, str)
         line = marker('way', Marker.LINE_STRIP, GREEN, .25,

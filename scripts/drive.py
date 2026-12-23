@@ -3,7 +3,7 @@
 With sensors (start.sh drive sensors) the A key follows the speed proposed by
 vision/align_controller.py, and the I key and driving with a car follow vision/lift_monitor.py.
 In locate mode one press of G drives to the bay chosen in RViz with the speed proposed by
-vision/route_controller.py; any key stops. Gazebo poses are then used only to wait for the start.
+vision/route_controller.py, with a car on the lift into the bay; any key stops. Gazebo poses are then used only to wait for the start.
 This program still decides what is sent to the robot, and K lowers the lift without any of the
 vision programs.
 """
@@ -154,18 +154,18 @@ def main():
             if lifting and not up:busy=True
             msg=Twist();guided=False
             if auto:
-                # Any key or a lift that is not down ends the drive; G has to be pressed again.
+                # Any key, a moving lift or a car that slipped ends the drive; G has to be pressed again.
                 # When positions or the window fall silent the robot stands still, for good after 5 seconds
-                pause=stale or now-last>.5
+                pause=stale or now-last>.5 or up and not g
                 if not pause:held=now
-                if fresh or not stale and (busy or not down) or now-held>5:auto=0
+                if fresh or not stale and not pause and (busy or not(down or carried)) or now-held>5:auto=0
                 elif pause:auto=now
                 elif now-max(auto,way[0])>3:auto=0;warn='NO-MAP';until=now+4
-                elif way[0]>auto+.3 and way[1] in ('ARRIVED','LOST','FAILED','NOGOAL'):auto=0;warn=way[1];until=now+5
+                elif way[0]>auto+.3 and way[1] in ('ARRIVED','FULL','LOST','FAILED','NOGOAL'):auto=0;warn=way[1];until=now+5
                 if auto and not pause and now-course[0]<.5:
-                    msg.linear.x=clamp(course[1],1.25)
-                    msg.angular.z=clamp(course[2],.80)
-            elif 'G' in fresh and down and not busy and not stale:
+                    msg.linear.x=clamp(course[1],.85 if up else 1.25)
+                    msg.angular.z=clamp(course[2],.45 if up else .80)
+            elif 'G' in fresh and (down or carried) and not busy and not stale:
                 if sensors and now-way[0]<1:auto=held=now;until=0
                 else:warn='NO-MAP';until=now+4                  # only locate mode knows where the robot is
             if not auto and not stale and not busy and (down or carried) and not keys & set('IK'):
@@ -194,7 +194,7 @@ def main():
                         'CARRY' if carried else 'LOWER' if up else 'MOVING' if not stopped else 'READY' if aligned else 'DRIVE')
                 where=[round(dx*1000),round(dy*1000)]
                 if sensors:
-                    name=way[2] if auto or now<until and warn in ('ARRIVED','LOST','FAILED') else 'SENSOR';where=[round(v*1000) for v in g.get('offset') or ()] or ['-','-']
+                    name=way[2] if auto or now<until and warn in ('ARRIVED','FULL','LOST','FAILED') else 'SENSOR';where=[round(v*1000) for v in g.get('offset') or ()] or ['-','-']
                 print(status,name,round(h*1000),*where,flush=True)
                 report=now
     finally:

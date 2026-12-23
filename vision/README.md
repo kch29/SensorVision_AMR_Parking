@@ -99,8 +99,8 @@ flowchart LR
 
 | 파일 | 종류 | 하는 일 |
 |---|---|---|
-| [route_controller.py](route_controller.py) | ROS | 클릭한 주차면을 받아 갈 길을 그리고 속도를 제안한다 |
-| [route_logic.py](route_logic.py) | 계산 | 통로를 따라 길을 정하고, 달리기, 돌기, 장애물 앞 정지, 위치를 놓쳤는지 판단한다 |
+| [route_controller.py](route_controller.py) | ROS | 클릭한 주차면을 받아 갈 길을 그리고 속도를 제안한다. 리프트가 올라가 있으면 차를 실은 것으로 본다 |
+| [route_logic.py](route_logic.py) | 계산 | 통로를 따라 길을 정하고, 달리기, 돌기, 장애물 앞 정지, 위치를 놓쳤는지 판단한다. 차를 실으면 빈 주차면인지 보고 안으로 들어간다 |
 
 ## 주요 토픽
 
