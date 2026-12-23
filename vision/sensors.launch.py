@@ -4,7 +4,8 @@ drive under it, judge the lift and open RViz.
     ros2 launch vision/sensors.launch.py [rviz:=false] [mapping:=true | locate:=true]
 
 mapping:=true also draws a map with slam_toolbox (vision/slam.yaml) and opens the map view instead.
-locate:=true also finds the robot on maps/car_park with AMCL (vision/locate.yaml), same view.
+locate:=true also finds the robot on maps/car_park with AMCL (vision/locate.yaml), same view, and
+proposes how to drive to a bay.
 
 Needs the simulation running with sensors (bash start.sh drive sensors).
 """
@@ -61,7 +62,7 @@ def generate_launch_description():
         program('tire_detector', '-r', ['/tf:=', wheel_tf]),
         *[program(name) for name in ('align_controller', 'lift_monitor')],
         program('scan_merger', condition=IfCondition(on_map)),
-        *[program(name, condition=IfCondition(locate)) for name in ('scan_odometry', 'bay_filter')],
+        *[program(name, condition=IfCondition(locate)) for name in ('scan_odometry', 'bay_filter', 'route_controller')],
         program('map_recorder', condition=IfCondition(mapping)),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource([FindPackageShare('slam_toolbox'), '/launch/online_sync_launch.py']),

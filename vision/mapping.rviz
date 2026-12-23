@@ -20,10 +20,19 @@ Visualization Manager:
       Name: TF
       Enabled: true
       Frames: {All Enabled: false, base_link: {Value: true}}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Bays
+      Enabled: true
+      Topic: {Value: /route/bays, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Robot (blue) and way to the bay (green)
+      Enabled: true
+      Topic: {Value: /route/markers, Reliability Policy: Reliable, Depth: 5}
   Tools:
     - {Class: rviz_default_plugins/MoveCamera}
     - {Class: rviz_default_plugins/Measure}
     - {Class: rviz_default_plugins/SetInitialPose, Topic: {Value: /initialpose}}
+    - {Class: rviz_default_plugins/PublishPoint, Single click: true, Topic: {Value: /clicked_point}}
   Views:
     Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Top view, Scale: 9, X: 0, Y: 0, Angle: 0, Target Frame: map}
-Window Geometry: {Width: 1000, Height: 900}
+Window Geometry: {Width: 1240, Height: 900}

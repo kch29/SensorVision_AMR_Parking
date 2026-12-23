@@ -1,6 +1,6 @@
 # vision · 센서로 보고 판단하는 프로그램
 
-라이다와 하중 센서로 앞차를 찾고, 차 밑으로 들어가고, 인양이 안전한지 판단하고, 주차장에서 로봇 위치를 계산한다. 시뮬레이터의 정답 좌표는 쓰지 않는다.
+라이다와 하중 센서로 앞차를 찾고, 차 밑으로 들어가고, 인양이 안전한지 판단하고, 주차장에서 로봇 위치를 찾아 주차면 앞까지 간다. 시뮬레이터의 정답 좌표는 쓰지 않는다.
 
 키 조작과 화면 표시의 뜻은 [전체 README](../README.md#센서), 만든 이유와 시험 결과는 [비전 개발 정리](../docs/vision-progress.md)에 있다.
 
@@ -11,7 +11,7 @@
 | 명령 | 켜지는 기능 |
 |---|---|
 | `bash start.sh drive sensors` | 앞차 찾기, 차 밑 진입, 인양 확인 |
-| `bash start.sh drive locate` | 위 기능 + 저장한 지도에서 로봇 위치 찾기 |
+| `bash start.sh drive locate` | 위 기능 + 저장한 지도에서 로봇 위치 찾기, 주차면까지 이동 |
 | `bash start.sh drive mapping` | 위의 `sensors` 기능 + 지도 새로 그리기 |
 
 ## 흐름
@@ -29,7 +29,7 @@ flowchart LR
   K --> R[로봇]
 ```
 
-지도에서 로봇 위치를 찾기까지 (`locate`):
+지도에서 위치를 찾아 주차면까지 가기 (`locate`):
 
 ```mermaid
 flowchart LR
@@ -39,10 +39,13 @@ flowchart LR
   B -->|주차된 차를 뺀 스캔| A[AMCL]
   O -->|움직인 거리| A
   P[maps/ 지도] --> A
-  A --> V[RViz에 위치 표시]
+  A -->|로봇 위치| T[route_controller.py]
+  S -->|장애물| T
+  G[RViz에서 고른 주차면] --> T
+  T -->|제안 속도| K[scripts/drive.py]
 ```
 
-**이 폴더의 프로그램은 제안만 하고 로봇을 직접 움직이지 않는다.** 로봇에 명령을 보내고 안전을 확인하는 곳은 `scripts/drive.py` 하나다. `locate`에서 찾은 위치는 아직 표시만 하고 주행에는 쓰지 않는다.
+**이 폴더의 프로그램은 제안만 하고 로봇을 직접 움직이지 않는다.** 로봇에 명령을 보내고 안전을 확인하는 곳은 `scripts/drive.py` 하나다.
 
 ## 파일
 
@@ -92,6 +95,13 @@ flowchart LR
 | [bay_filter.py](bay_filter.py) | ROS | 주차면 안의 점을 뺀다. 타이어를 기둥으로 착각하지 않게 한다 |
 | [locate.yaml](locate.yaml) | 설정 | 스캔과 지도를 비교하는 AMCL 설정과 시작 위치 |
 
+### 주차면까지 이동 (G 키, `locate`)
+
+| 파일 | 종류 | 하는 일 |
+|---|---|---|
+| [route_controller.py](route_controller.py) | ROS | 클릭한 주차면을 받아 갈 길을 그리고 속도를 제안한다 |
+| [route_logic.py](route_logic.py) | 계산 | 통로를 따라 길을 정하고, 달리기, 돌기, 장애물 앞 정지, 위치를 놓쳤는지 판단한다 |
+
 ## 주요 토픽
 
 | 토픽 | 보내는 곳 | 내용 |
@@ -106,6 +116,9 @@ flowchart LR
 | `/lift/state` | lift_monitor | 단계, 제안 높이, 주행 허용 여부 |
 | `/scan` | scan_merger | 합친 360° 스캔 |
 | `/scan_fixed` | bay_filter | `/scan`에서 주차된 차를 뺀 것 |
+| `/clicked_point` | RViz | 지도에서 클릭한 곳 |
+| `/route/active` | drive.py | G로 출발해 스스로 가는 중인지 |
+| `/route/cmd_vel`, `/route/state` | route_controller | 제안 속도, 진행 상태와 남은 거리 |
 
 ## 값을 바꿀 때
 
@@ -117,6 +130,7 @@ flowchart LR
 | 무게와 미끄러짐 기준 | `lift_logic.py` | `tests/lift_cases.py`, `tests/verify_align.py lift refuse slip` |
 | 지도 그리기 | `slam.yaml`, `map_refiner.py` | `tests/map_cases.py`, `tests/verify_map.py` |
 | 위치 찾기 | `locate.yaml`, `scan_odometry.py`, `bay_filter.py` | `tests/map_cases.py`, `tests/verify_locate.py` |
+| 이동 속도, 통로 위치, 장애물 거리 | `route_logic.py` | `tests/route_cases.py`, `tests/verify_route.py` |
 
 `*_cases.py`는 Gazebo 없이 도는 계산 시험이고, `verify_*.py`는 화면 없는 Gazebo에서 정답과 비교한다. 컨테이너에서 `source /opt/ros/jazzy/setup.bash` 후 `python3 tests/파일이름`으로 실행한다.
 
