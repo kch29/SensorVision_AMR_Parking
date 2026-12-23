@@ -1,0 +1,29 @@
+Panels:
+  - {Class: rviz_common/Displays, Name: Displays}
+Visualization Manager:
+  Class: ""
+  Global Options: {Fixed Frame: map, Background Color: 38; 42; 48, Frame Rate: 15}
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Enabled: true
+      Topic: {Value: /map, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/LaserScan
+      Name: Joined scan (red)
+      Enabled: true
+      Topic: {Value: /scan, Reliability Policy: Best Effort, Depth: 5}
+      Color Transformer: FlatColor
+      Color: 255; 70; 70
+      Style: Points
+      Size (Pixels): 4
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Frames: {All Enabled: false, base_link: {Value: true}}
+  Tools:
+    - {Class: rviz_default_plugins/MoveCamera}
+    - {Class: rviz_default_plugins/Measure}
+    - {Class: rviz_default_plugins/SetInitialPose, Topic: {Value: /initialpose}}
+  Views:
+    Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Top view, Scale: 9, X: 0, Y: 0, Angle: 0, Target Frame: map}
+Window Geometry: {Width: 1000, Height: 900}

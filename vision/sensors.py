@@ -91,6 +91,9 @@ LOAD_SDF = """
   <force_torque><frame>sensor</frame><measure_direction>child_to_parent</measure_direction></force_torque>
 </sensor>
 """
+# Wheel distance for turning, in metres. The wheels are 0.92 m apart, but they slip a little on every
+# turn: with 0.92 a true 90 degree turn is counted as about 85.5. Driving straight is not affected.
+WHEEL_SEPARATION = .92 / 1.053
 LIFT_JOINTS = ('lift_axis1', 'lift_axis2', 'lift_axis3')     # the lift height is their sum
 
 
@@ -131,5 +134,6 @@ def add_sensors(world, robot):
 
     # Give wheel odometry the standard ROS frame names.
     drive = robot.find("plugin[@name='gz::sim::systems::DiffDrive']")
+    drive.find('wheel_separation').text = f'{WHEEL_SEPARATION:.4f}'
     for key, value in (('frame_id', 'odom'), ('child_frame_id', 'base_link'), ('tf_topic', '/amr/tf')):
         ET.SubElement(drive, key).text = value

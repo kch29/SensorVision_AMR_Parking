@@ -9,6 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-jazzy-ros-gz-sim \
       ros-jazzy-ros-gz-bridge \
       ros-jazzy-rviz2 \
+      ros-jazzy-slam-toolbox \
+      ros-jazzy-nav2-amcl \
+      ros-jazzy-nav2-map-server \
+      ros-jazzy-nav2-lifecycle-manager \
       python3-tk \
       python3-numpy \
       libgl1-mesa-dri \
