@@ -1,6 +1,6 @@
-# 비전 센싱 개발 정리 · 1~3단계와 지도
+# 비전 센싱 개발 정리 · 1~5단계
 
-2026-12-23 기준. 1~4단계는 `main`에 합쳐져 있고, 5단계는 브랜치 `feature/auto-drive`에 있다. 사용법은 [README](../README.md), 파일별 역할은 [vision/README](../vision/README.md)에 있고, 이 문서는 무엇을 왜 만들었고 어디까지 확인했는지를 정리한다.
+2026-12-24 기준. 1~5단계가 모두 `main`에 있다. 전체 구성과 원리는 [총정리](README.md), 사용법은 [README](../README.md), 파일별 역할은 [vision/README](../vision/README.md)에 있고, 이 문서는 무엇을 왜 만들었고 어디까지 확인했는지를 정리한다.
 
 ## 요약
 

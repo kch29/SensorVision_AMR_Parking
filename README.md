@@ -1,5 +1,7 @@
 # AMR Parking · Ubuntu 24.04
 
+**처음이라면 [튜토리얼](docs/tutorial.md)부터, 원리와 구성이 궁금하면 [총정리](docs/README.md)를 읽는다.**
+
 Gazebo Harmonic과 ROS 2 Jazzy로 저상 AMR의 차량 운반을 시험한다. 기존 gazebo-lab 컨테이너에서 확인했다. 프로젝트는 Bash, Python 3, Tkinter, Gazebo Python 바인딩, ros_gz_bridge, X11 화면 연결을 사용한다. Windows 전용 실행 도구는 필요 없다.
 
 ## 실행
@@ -223,7 +225,7 @@ RViz 지도에서 **파란 상자가 로봇, 파란 화살표가 앞쪽**이다.
 | [vision/](vision/README.md) | 센서 정의, 앞차 위치 계산, 지도 그리기, 위치 찾기, 주차면까지 이동, ROS 브리지 설정, 실행 파일, RViz 화면 |
 | tests/ | 배치·인양·진입·물리·센서 시험 |
 | results/ | 시험 결과와 로그. previous/는 이전 결과 |
-| docs/ | [비전 개발 정리](docs/vision-progress.md), 화면 이미지와 과거 작업 기록. history/의 예전 경로는 참고용 |
+| [docs/](docs/README.md) | 총정리, [튜토리얼](docs/tutorial.md), 파트별 이론, [ROS](docs/ros-development.md)·[Gazebo](docs/gazebo-development.md)·[알고리즘](docs/algorithms.md) 개발 문서, [비전 개발 정리](docs/vision-progress.md), 화면 이미지와 과거 작업 기록. history/의 예전 경로는 참고용 |
 | archive/ | 바탕화면 보관본에만 있는 정리 전 원본과 과거 백업 |
 
 ## 확인 및 재생성
