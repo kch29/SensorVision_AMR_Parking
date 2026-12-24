@@ -83,3 +83,20 @@ bash start.sh drive locate
 - 시뮬레이션에서만 확인했다. 실제 장비의 안전이나 하중 성능을 보증하지 않는다.
 - 라이다는 바닥에서 7.5 cm 높이만 본다. 회전 중 옆에서 다가오는 사람은 보지 못한다.
 - 기본 월드(`drive`)에서 들 수 있는 차는 F1-A02 한 대다. 나머지는 바닥에 고정된 모형이다.
+
+## 참고 자료
+
+이 저장소는 [ajtwlsms12-cloud/SensorVision_AMR_Parking](https://github.com/ajtwlsms12-cloud/SensorVision_AMR_Parking)에서 fork했다. 주차장, 차, 로봇 모델과 기본 조종은 원본 저장소에서 왔다.
+
+| 구분 | 자료 |
+|---|---|
+| 사용한 패키지 | [Gazebo](https://gazebosim.org), [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/), [slam_toolbox](https://github.com/SteveMacenski/slam_toolbox), [Nav2 AMCL](https://github.com/ros-navigation/navigation2/tree/jazzy/nav2_amcl) |
+| 지도 | [SLAM Toolbox (Macenski, Jambrecic, 2021)](https://doi.org/10.21105/joss.02783), [스캔 전체 맞추기 (Lu, Milios, 1997)](https://doi.org/10.1023/A:1008854305733) |
+| 위치 찾기 | [몬테카를로 위치 추정 (Fox 외, 1999)](https://www.ri.cmu.edu/publications/monte-carlo-localization-efficient-position-estimation-for-mobile-robots/), [점-선 ICP (Censi, 2008)](https://doi.org/10.1109/ROBOT.2008.4543181) |
+| 앞차 찾기 | [Siemens 특허 EP2836854B1](https://patents.google.com/patent/EP2836854B1/en), [Janota 학사논문 (2021)](https://wiki.control.fel.cvut.cz/mediawiki/images/a/ab/Bp_2021_janota_jiri.pdf) |
+
+논문과 특허는 방법을 참고한 출처이며, 그 코드를 가져온 것은 아니다. 직접 만든 부분과 나머지 자료는 [알고리즘 개발 문서](docs/algorithms.md)에 있다.
+
+## 라이선스
+
+[Apache License 2.0](LICENSE). `slam_toolbox`와 Nav2 AMCL은 LGPL이며, 이 저장소에 코드를 넣지 않고 Docker 이미지에 설치해서 쓴다.

@@ -50,7 +50,7 @@
 
 - **무엇:** 저장된 지도에서 위치를 찾는 파티클 필터. 라이선스는 LGPL 2.1 이상이다.
 - **출처:** [Nav2 AMCL 문서](https://docs.nav2.org/jazzy/configuration_and_development/configuration_guide/others/configuring_amcl/), [소스](https://github.com/ros-navigation/navigation2/tree/jazzy/nav2_amcl)
-- **바탕이 된 논문:** 몬테카를로 위치 추정은 [Fox 외, AAAI 1999](https://rse-lab.cs.washington.edu/papers/sampling-aaai-99.pdf), 후보 수를 바꾸는 KLD 표본추출은 [Fox, NIPS 2001](https://papers.nips.cc/paper_files/paper/2001/hash/c5b2cebf15b205503560c4e8e6d1ea78-Abstract.html)
+- **바탕이 된 논문:** 몬테카를로 위치 추정은 [Fox 외, AAAI 1999](https://www.ri.cmu.edu/publications/monte-carlo-localization-efficient-position-estimation-for-mobile-robots/), 후보 수를 바꾸는 KLD 표본추출은 [Fox, NIPS 2001](https://papers.nips.cc/paper_files/paper/2001/hash/c5b2cebf15b205503560c4e8e6d1ea78-Abstract.html)
 - **바꾼 것:** 채점 방식을 `likelihood_field_prob`로, 움직임 모델을 `OmniMotionModel`로 바꾸고, 후보를 지도 전체에 뿌리는 기능은 껐다. 이론 문서의 식은 Jazzy 소스에서 확인했다.
 - **부족했던 점:** 헛바퀴와 만차에서 실패했다. AMCL은 그대로 두고 **들어가는 값**(이동량, 스캔)을 직접 만든 것으로 바꿨다.
 
