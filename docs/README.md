@@ -14,7 +14,7 @@
 | Gazebo를 어떻게 썼는지 보기 | [Gazebo 개발 문서](gazebo-development.md) |
 | 알고리즘을 어디서 가져왔고 무엇을 만들었는지 보기 | [알고리즘 개발 문서](algorithms.md) |
 | 시험 수치와 실패한 기록까지 보기 | [비전 개발 정리](vision-progress.md) |
-| 키와 화면 표시의 뜻 찾기 | [전체 README](../README.md) |
+| 키와 화면 표시의 뜻 찾기 | [사용 설명서](manual.md) |
 
 ## 한 번 옮길 때 일어나는 일
 

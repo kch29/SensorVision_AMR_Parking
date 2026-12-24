@@ -172,7 +172,7 @@ bash start.sh drive locate
 | `LOST` | 위치를 놓쳤다. RViz의 **2D Pose Estimate**로 로봇 위치와 방향을 알려주고 다시 누른다 |
 | `SLIP` | 차가 패드 위에서 움직였다. K로 내린다 |
 
-모든 표시의 뜻은 [전체 README](../README.md#주차면까지-스스로-이동-g-키)에 있다.
+모든 표시의 뜻은 [사용 설명서](manual.md#주차면까지-스스로-이동-g-키)에 있다.
 
 ## 9. 자동 시험 돌려보기
 

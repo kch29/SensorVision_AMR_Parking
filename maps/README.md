@@ -30,4 +30,4 @@
 source /opt/ros/jazzy/setup.bash && python3 tests/verify_map.py save
 ```
 
-직접 운전해 그리는 방법은 [전체 README](../README.md#주차장-지도-그리기)에 있다. 그림이나 yaml을 손으로 고치면 다음에 그릴 때 사라진다.
+직접 운전해 그리는 방법은 [사용 설명서](../docs/manual.md#주차장-지도-그리기)에 있다. 그림이나 yaml을 손으로 고치면 다음에 그릴 때 사라진다.

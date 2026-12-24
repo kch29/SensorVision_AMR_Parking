@@ -1,6 +1,6 @@
 # 비전 센싱 개발 정리 · 1~5단계
 
-2026-12-24 기준. 1~5단계가 모두 `main`에 있다. 전체 구성과 원리는 [총정리](README.md), 사용법은 [README](../README.md), 파일별 역할은 [vision/README](../vision/README.md)에 있고, 이 문서는 무엇을 왜 만들었고 어디까지 확인했는지를 정리한다.
+2026-12-24 기준. 1~5단계가 모두 `main`에 있다. 전체 구성과 원리는 [총정리](README.md), 사용법은 [사용 설명서](manual.md), 파일별 역할은 [vision/README](../vision/README.md)에 있고, 이 문서는 무엇을 왜 만들었고 어디까지 확인했는지를 정리한다.
 
 ## 요약
 
@@ -119,7 +119,7 @@ BADLOAD와 SLIP에서는 사람이 K로 내린다. K는 `drive.py`가 직접 처
 
 ## 4단계: 주차장 지도
 
-지도를 한 번 만들어 두고 계속 쓴다. 벽과 기둥은 바뀌지 않기 때문이다. 결과는 `maps/car_park.png`와 `maps/car_park.yaml`이고 좌표는 `data/bays.csv`와 같다. 그리는 방법은 README에 있다.
+지도를 한 번 만들어 두고 계속 쓴다. 벽과 기둥은 바뀌지 않기 때문이다. 결과는 `maps/car_park.png`와 `maps/car_park.yaml`이고 좌표는 `data/bays.csv`와 같다. 그리는 방법은 [사용 설명서](manual.md#주차장-지도-그리기)에 있다.
 
 ```mermaid
 flowchart LR

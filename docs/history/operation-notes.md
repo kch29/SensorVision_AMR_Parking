@@ -22,3 +22,17 @@
 - control.py의 자동 진입과 후진은 시뮬레이터 좌표를 사용한다. 이전 직선 시험에서 차량 중심까지 약 12 mm 차이로 정지했다. 자율 인식 성능을 뜻하지 않는다.
 - 카메라 센서 기반 주행, 다중 AMR 협업은 아직 구현하지 않았다. 상세 구조는 README.md와 Low-AMR/README.md에서 확인한다.
 2026-12-17 · Drive-AMR.cmd에서 A를 길게 눌러 정렬 → 놓고 I로 인양 → 적재 완료 후 방향키로 주행 → 정지 후 K로 하차한다. Low-AMR/README.md 참조.
+
+## Docker 공유 폴더 (원래 Windows PC 기준)
+
+2026-12-24에 전체 README에서 옮겼다. 처음 만든 PC에만 맞는 내용이며, 지금은 [docker/README](../../docker/README.md)의 방법을 쓴다.
+
+현재 gazebo-lab은 호스트의 `C:\Users\User\Desktop\AMR-PARKING`을 Ubuntu의 `/opt/amr-parking`에 읽기·쓰기 가능한 bind mount로 연결한다. 양쪽에서 같은 파일을 사용한다. 저장·이름 변경·삭제가 모두 반영되므로 중요한 작업은 별도 위치에 백업한다. 실행 중인 Gazebo의 모델 변경은 시뮬레이션을 다시 시작해야 보일 수 있다.
+
+컨테이너를 정지했다가 다시 시작해도 연결은 유지된다. 컨테이너를 삭제하고 새로 만들 경우 기존 그래픽·장치 옵션과 함께 아래 옵션을 docker run에 다시 지정한다.
+
+```powershell
+--mount "type=bind,source=C:\Users\User\Desktop\AMR-PARKING,target=/opt/amr-parking" --workdir /opt/amr-parking
+```
+
+전환 전 컨테이너 gazebo-lab-before-bind-4be53abd322d는 정지 상태로 보관한다. 이전 컨테이너의 프로젝트 사본은 공유되지 않는다. 전환 직전 양쪽 실행 로그는 archive/before-bind-4be53abd322d/에 보존했다.
